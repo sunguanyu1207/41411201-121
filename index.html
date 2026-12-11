@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#FAF6EE" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="小日手帳" />
+  <title>小日手帳・記帳本</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Noto+Sans+TC:wght@400;500;700&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <div class="notebook-shell">
+    <!-- 頂部手帳標題列 -->
+    <header class="app-header">
+      <div class="brand-area">
+        <div class="brand-badge">📒</div>
+        <div>
+          <h1 class="brand-title">小日手帳 <span class="brand-en">Kakeibo</span></h1>
+          <p class="brand-sub" id="connection-status-pill">體驗模式・資料暫存於本機</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="pill-btn soft-btn" id="btn-sync-now" title="同步 Google 試算表">
+          <span class="sync-icon" id="sync-icon">↻</span>
+          <span id="sync-btn-label">同步</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 固定收支待入帳提醒條 -->
+    <section class="recurring-alert hidden" id="recurring-banner" aria-live="polite"></section>
+
+    <!-- 雙頁手帳主體（手機單頁切換 / 桌機左右對開） -->
+    <main class="notebook-spread">
+      <!-- 左頁：記一筆 -->
+      <section class="notebook-page page-left view-panel is-active" id="view-entry" data-view="entry">
+        <div class="washi-tape tape-peach"></div>
+        <div class="page-head-row">
+          <h2 class="page-title">✍️ 記一筆</h2>
+          <div class="type-switch" role="tablist" aria-label="收支類型">
+            <button type="button" class="type-pill is-active" data-entry-type="expense">支出</button>
+            <button type="button" class="type-pill" data-entry-type="income">收入</button>
+          </div>
+        </div>
+
+        <!-- 常用項目快捷鍵 -->
+        <div class="shortcut-strip-wrap">
+          <div class="strip-label-row">
+            <span class="mini-label">⚡ 常用快捷</span>
+            <label class="mini-toggle" title="開啟後點選快捷鍵會直接送出記帳">
+              <input type="checkbox" id="toggle-onetap" />
+              <span>點一下直接記帳</span>
+            </label>
+          </div>
+          <div class="shortcut-strip" id="entry-shortcuts"></div>
+        </div>
+
+        <!-- 記帳表單 -->
+        <form id="entry-form" class="entry-form">
+          <div class="amount-box">
+            <span class="currency-prefix" id="entry-currency">NT$</span>
+            <input
+              type="number"
+              id="entry-amount"
+              class="amount-input"
+              inputmode="decimal"
+              step="any"
+              min="0"
+              placeholder="0"
+              required
+            />
+          </div>
+          <div class="quick-amount-pills">
+            <button type="button" class="amt-chip" data-add="50">+50</button>
+            <button type="button" class="amt-chip" data-add="100">+100</button>
+            <button type="button" class="amt-chip" data-add="500">+500</button>
+            <button type="button" class="amt-chip" data-add="1000">+1000</button>
+            <button type="button" class="amt-chip amt-clear" id="btn-clear-amount">歸零</button>
+          </div>
+
+          <div class="field-group">
+            <div class="field-label-row">
+              <span class="mini-label">🏷️ 選擇分類</span>
+              <span class="budget-inline-hint" id="entry-budget-hint"></span>
+            </div>
+            <div class="category-grid" id="entry-categories"></div>
+          </div>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="mini-label" for="entry-date">📅 日期</label>
+              <div class="date-input-wrap">
+                <input type="date" id="entry-date" class="text-input" required />
+                <button type="button" class="mini-chip-btn" id="btn-date-today">今天</button>
+              </div>
+            </div>
+            <div class="field-group">
+              <span class="mini-label">💳 支付方式</span>
+              <div class="payment-chips" id="entry-payments"></div>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="mini-label" for="entry-note">📝 項目 / 備註</label>
+            <input type="text" id="entry-note" class="text-input" placeholder="例如：燕麥拿鐵、午餐便當、捷運..." maxlength="80" />
+          </div>
+
+          <div class="form-footer-row">
+            <label class="save-shortcut-check">
+              <input type="checkbox" id="entry-save-shortcut" />
+              <span>順便存成常用快捷鍵</span>
+            </label>
+            <button type="submit" class="primary-btn" id="btn-submit-entry">
+              <span>寫入手帳</span>
+              <span>✓</span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 右頁：桌機分頁導覽 + 明細 / 統計 / 預算固定 / 設定 -->
+      <div class="notebook-page-right-wrap">
+        <nav class="desktop-tabs" aria-label="右頁分頁">
+          <button type="button" class="dtab-btn is-active" data-tab="ledger">📖 明細帳本</button>
+          <button type="button" class="dtab-btn" data-tab="stats">📊 統計圖表</button>
+          <button type="button" class="dtab-btn" data-tab="plan">🎯 預算・固定</button>
+          <button type="button" class="dtab-btn" data-tab="settings">⚙️ 設定連線</button>
+        </nav>
+
+        <!-- 分頁 1：明細 -->
+        <section class="notebook-page page-right view-panel" id="view-ledger" data-view="ledger">
+          <div class="washi-tape tape-sage"></div>
+          <div class="month-bar">
+            <button type="button" class="icon-circle-btn" data-month-nav="-1" aria-label="上個月">‹</button>
+            <div class="month-title-box">
+              <h2 class="month-heading" id="ledger-month-title">2026年 12月</h2>
+            </div>
+            <button type="button" class="icon-circle-btn" data-month-nav="1" aria-label="下個月">›</button>
+          </div>
+
+          <!-- 本月收支小卡 + 總預算條 -->
+          <div class="summary-stamps" id="ledger-summary"></div>
+          <div class="mini-budget-card" id="ledger-budget-bar"></div>
+
+          <!-- 搜尋與篩選 -->
+          <div class="filter-bar">
+            <input type="search" id="ledger-search" class="text-input search-input" placeholder="搜尋項目、分類或支付方式..." />
+            <select id="ledger-type-filter" class="select-input">
+              <option value="all">全部收支</option>
+              <option value="expense">只看支出</option>
+              <option value="income">只看收入</option>
+            </select>
+            <select id="ledger-cat-filter" class="select-input">
+              <option value="all">全部分類</option>
+            </select>
+          </div>
+
+          <div class="ledger-list" id="ledger-list"></div>
+        </section>
+
+        <!-- 分頁 2：統計圖表 -->
+        <section class="notebook-page page-right view-panel" id="view-stats" data-view="stats">
+          <div class="washi-tape tape-honey"></div>
+          <div class="month-bar">
+            <button type="button" class="icon-circle-btn" data-month-nav="-1" aria-label="上個月">‹</button>
+            <div class="month-title-box">
+              <h2 class="month-heading" id="stats-month-title">2026年 12月 統計</h2>
+            </div>
+            <button type="button" class="icon-circle-btn" data-month-nav="1" aria-label="下個月">›</button>
+          </div>
+
+          <div class="stats-kpi-grid" id="stats-kpis"></div>
+
+          <div class="chart-card">
+            <h3 class="card-sub-title">🍩 本月支出分類佔比</h3>
+            <div id="chart-donut"></div>
+          </div>
+
+          <div class="chart-card">
+            <h3 class="card-sub-title">📅 本月每日花費節奏</h3>
+            <div id="chart-daily"></div>
+          </div>
+
+          <div class="chart-card">
+            <h3 class="card-sub-title">📈 近六個月收支趨勢</h3>
+            <div id="chart-trend"></div>
+          </div>
+        </section>
+
+        <!-- 分頁 3：預算、固定收支、快捷鍵管理 -->
+        <section class="notebook-page page-right view-panel" id="view-plan" data-view="plan">
+          <div class="washi-tape tape-lavender"></div>
+          <div class="page-head-row">
+            <h2 class="page-title">🎯 預算與固定收支</h2>
+            <span class="mini-badge" id="plan-month-badge">2026-12</span>
+          </div>
+
+          <!-- 預算區塊 -->
+          <div class="planner-section">
+            <div class="section-head-row">
+              <h3 class="card-sub-title">🌿 每月預算進度與上限</h3>
+              <button type="button" class="pill-btn soft-btn" id="btn-edit-budgets">編輯預算</button>
+            </div>
+            <div id="budget-progress-list" class="budget-progress-list"></div>
+            <form id="budget-editor-form" class="budget-editor-form hidden"></form>
+          </div>
+
+          <!-- 固定週期性收支 -->
+          <div class="planner-section">
+            <div class="section-head-row">
+              <h3 class="card-sub-title">🔁 固定週期性收支</h3>
+              <button type="button" class="pill-btn accent-soft-btn" id="btn-add-recurring">+ 新增固定項目</button>
+            </div>
+            <p class="helper-text">房租、薪資、訂閱服務設定好後，每月會提醒你一鍵入帳到試算表。</p>
+            <div id="recurring-list" class="planner-list"></div>
+          </div>
+
+          <!-- 常用快捷鍵管理 -->
+          <div class="planner-section">
+            <div class="section-head-row">
+              <h3 class="card-sub-title">⚡ 常用項目快捷鍵</h3>
+              <button type="button" class="pill-btn accent-soft-btn" id="btn-add-shortcut">+ 新增快捷鍵</button>
+            </div>
+            <div id="shortcut-manage-list" class="planner-list"></div>
+          </div>
+        </section>
+
+        <!-- 分頁 4：設定與 Google 試算表連線 -->
+        <section class="notebook-page page-right view-panel" id="view-settings" data-view="settings">
+          <div class="washi-tape tape-peach"></div>
+          <div class="page-head-row">
+            <h2 class="page-title">⚙️ Google 試算表與設定</h2>
+          </div>
+
+          <form id="settings-form" class="planner-section">
+            <h3 class="card-sub-title">🔗 Google Apps Script 連線</h3>
+            <p class="helper-text">將 <code>gas/Code.gs</code> 部署為網頁應用程式後，把網址與通行碼貼在下方即可雙向同步明細、預算、固定收支與快捷鍵。</p>
+
+            <div class="field-group">
+              <label class="mini-label" for="setting-gas-url">Apps Script 網頁應用程式網址</label>
+              <input type="url" id="setting-gas-url" class="text-input" placeholder="https://script.google.com/macros/s/.../exec" />
+            </div>
+
+            <div class="field-row-2">
+              <div class="field-group">
+                <label class="mini-label" for="setting-token">專屬通行碼 (ACCESS_TOKEN)</label>
+                <input type="password" id="setting-token" class="text-input" placeholder="預設為 techo-2026-secret" />
+              </div>
+              <div class="field-group">
+                <label class="mini-label" for="setting-currency">幣別顯示符號</label>
+                <select id="setting-currency" class="select-input full-width">
+                  <option value="NT$">NT$（新台幣）</option>
+                  <option value="¥">¥（日圓 / 人民幣）</option>
+                  <option value="$">$（美元）</option>
+                  <option value="€">€（歐元）</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="settings-btn-row">
+              <button type="submit" class="primary-btn">儲存設定並同步</button>
+              <button type="button" class="pill-btn soft-btn" id="btn-test-gas">測試連線</button>
+            </div>
+          </form>
+
+          <div class="planner-section">
+            <h3 class="card-sub-title">🧰 資料工具</h3>
+            <div class="settings-btn-row">
+              <button type="button" class="pill-btn soft-btn" id="btn-export-csv">匯出本月/全部 CSV</button>
+              <button type="button" class="pill-btn soft-btn" id="btn-load-demo">載入範例帳本</button>
+              <button type="button" class="pill-btn danger-soft-btn" id="btn-clear-local">清除本機快取</button>
+            </div>
+          </div>
+
+          <div class="planner-section setup-guide-card">
+            <h3 class="card-sub-title">📖 3 分鐘串接 Google 試算表</h3>
+            <ol class="guide-steps">
+              <li>開一份新的 Google 試算表，上方選單點 <strong>擴充功能 → Apps Script</strong>。</li>
+              <li>把專案裡的 <code>gas/Code.gs</code> 完整貼上，並修改第 14 行的 <code>ACCESS_TOKEN</code>。</li>
+              <li>按右上角 <strong>部署 → 新增部署作業 → 網頁應用程式</strong>，執行身分選「我」，誰可以存取選「所有人」。</li>
+              <li>複製部署後的 <code>/exec</code> 網址貼到上方並按「儲存設定並同步」，試算表就會自動建好「明細、預算設定、固定收支、常用快捷」分頁！</li>
+            </ol>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- 手機版底部導覽列 -->
+  <nav class="mobile-bottom-nav" aria-label="主要導覽">
+    <button type="button" class="mnav-btn is-active" data-mobile-tab="entry">
+      <span class="mnav-icon">✍️</span>
+      <span>記帳</span>
+    </button>
+    <button type="button" class="mnav-btn" data-mobile-tab="ledger">
+      <span class="mnav-icon">📖</span>
+      <span>明細</span>
+    </button>
+    <button type="button" class="mnav-btn" data-mobile-tab="stats">
+      <span class="mnav-icon">📊</span>
+      <span>統計</span>
+    </button>
+    <button type="button" class="mnav-btn" data-mobile-tab="plan">
+      <span class="mnav-icon">🎯</span>
+      <span>預算</span>
+    </button>
+    <button type="button" class="mnav-btn" data-mobile-tab="settings">
+      <span class="mnav-icon">⚙️</span>
+      <span>設定</span>
+    </button>
+  </nav>
+
+  <!-- 編輯明細 Modal -->
+  <div class="modal-backdrop hidden" id="tx-modal" role="dialog" aria-modal="true" aria-labelledby="tx-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="tx-modal-title">編輯記帳明細</h3>
+        <button type="button" class="icon-circle-btn" data-close-modal="tx-modal">✕</button>
+      </div>
+      <form id="tx-edit-form" class="modal-form">
+        <input type="hidden" id="edit-tx-id" />
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="mini-label" for="edit-tx-type">類型</label>
+            <select id="edit-tx-type" class="select-input full-width">
+              <option value="expense">支出</option>
+              <option value="income">收入</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="mini-label" for="edit-tx-date">日期</label>
+            <input type="date" id="edit-tx-date" class="text-input" required />
+          </div>
+        </div>
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="mini-label" for="edit-tx-category">分類</label>
+            <select id="edit-tx-category" class="select-input full-width"></select>
+          </div>
+          <div class="field-group">
+            <label class="mini-label" for="edit-tx-payment">支付方式</label>
+            <select id="edit-tx-payment" class="select-input full-width"></select>
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="mini-label" for="edit-tx-amount">金額</label>
+          <input type="number" id="edit-tx-amount" class="text-input" step="any" min="0" required />
+        </div>
+        <div class="field-group">
+          <label class="mini-label" for="edit-tx-note">項目 / 備註</label>
+          <input type="text" id="edit-tx-note" class="text-input" maxlength="80" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="pill-btn danger-soft-btn" id="btn-delete-tx">刪除這筆</button>
+          <button type="submit" class="primary-btn">儲存變更</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 固定收支 Modal -->
+  <div class="modal-backdrop hidden" id="rec-modal" role="dialog" aria-modal="true" aria-labelledby="rec-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="rec-modal-title">新增固定收支</h3>
+        <button type="button" class="icon-circle-btn" data-close-modal="rec-modal">✕</button>
+      </div>
+      <form id="rec-form" class="modal-form">
+        <input type="hidden" id="rec-id" />
+        <div class="field-group">
+          <label class="mini-label" for="rec-name">項目名稱</label>
+          <input type="text" id="rec-name" class="text-input" placeholder="例如：房租、Netflix、健身房" required />
+        </div>
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="mini-label" for="rec-type">類型</label>
+            <select id="rec-type" class="select-input full-width">
+              <option value="expense">支出</option>
+              <option value="income">收入</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="mini-label" for="rec-category">分類</label>
+            <select id="rec-category" class="select-input full-width"></select>
+          </div>
+        </div>
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="mini-label" for="rec-payment">支付方式</label>
+            <select id="rec-payment" class="select-input full-width"></select>
+          </div>
+          <div class="field-group">
+            <label class="mini-label" for="rec-day">每月幾號提醒</label>
+            <input type="number" id="rec-day" class="text-input" min="1" max="28" value="1" required />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="mini-label" for="rec-amount">固定金額</label>
+          <input type="number" id="rec-amount" class="text-input" step="any" min="1" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="pill-btn soft-btn" data-close-modal="rec-modal">取消</button>
+          <button type="submit" class="primary-btn">儲存固定項目</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 常用快捷鍵 Modal -->
+  <div class="modal-backdrop hidden" id="sc-modal" role="dialog" aria-modal="true" aria-labelledby="sc-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="sc-modal-title">新增常用快捷鍵</h3>
+        <button type="button" class="icon-circle-btn" data-close-modal="sc-modal">✕</button>
+      </div>
+      <form id="sc-form" class="modal-form">
+        <input type="hidden" id="sc-id" />
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="mini-label" for="sc-icon">圖示 Emoji</label>
+            <input type="text" id="sc-icon" class="text-input" value="☕" maxlength="4" required />
+          </div>
+          <div class="field-group">
+            <label class="mini-label" for="sc-name">快捷名稱</label>
+            <input type="text" id="sc-name" class="text-input" placeholder="例如：咖啡、便當" required />
+          </div>
+        </div>
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="mini-label" for="sc-type">類型</label>
+            <select id="sc-type" class="select-input full-width">
+              <option value="expense">支出</option>
+              <option value="income">收入</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="mini-label" for="sc-category">分類</label>
+            <select id="sc-category" class="select-input full-width"></select>
+          </div>
+        </div>
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="mini-label" for="sc-payment">支付方式</label>
+            <select id="sc-payment" class="select-input full-width"></select>
+          </div>
+          <div class="field-group">
+            <label class="mini-label" for="sc-amount">預設金額</label>
+            <input type="number" id="sc-amount" class="text-input" step="any" min="0" required />
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="pill-btn soft-btn" data-close-modal="sc-modal">取消</button>
+          <button type="submit" class="primary-btn">儲存快捷鍵</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 提示氣泡 -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
